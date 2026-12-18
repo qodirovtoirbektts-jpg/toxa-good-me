@@ -1,224 +1,161 @@
-// Good Me Interactive App Logic
+const products = [
+  { id: 'yalpiz', name: 'Togʻ yalpizi', tags: ['kun'], taste: 'yangi', weight: '60 g', price: 68000, img: 'yalpiz.jpg', note: 'Yalpiz, melissa, bir chimdim kiyikoʻt', left: 14 },
+  { id: 'kech', name: 'Kechki', tags: ['kech'], taste: 'yangi', weight: '60 g', price: 72000, img: 'tog-otlari.jpg', note: 'Melissa, moychechak, lavanda gullari', left: 9 },
+  { id: 'namatak', name: 'Namatak va olma', tags: ['kun', 'qish'], taste: 'nordon', weight: '100 g', price: 79000, img: 'namatak.jpg', note: 'Namatak, quritilgan olma, doʻlana', left: 22 },
+  { id: 'mevali', name: 'Bogʻ mevalari', tags: ['kech'], taste: 'nordon', weight: '80 g', price: 76000, img: 'mevali.jpg', note: 'Olma, behi, apelsin poʻsti, moychechak', left: 6 },
+  { id: 'qishki', name: 'Qishki', tags: ['qish', 'kun'], taste: 'issiq', weight: '80 g', price: 84000, img: 'ziravorli.jpg', note: 'Zanjabil, dolchin, chinnigul, qora choy', left: 17 },
+  { id: 'bobo', name: 'Bobo choyi', tags: ['qish', 'kech'], taste: 'issiq', weight: '80 g', price: 81000, img: 'dasturxon.jpg', note: 'Kiyikoʻt, dolchin, namatak — qora choysiz', left: 11 }
+];
+
+const STORE = 'yaylov-cart';
+const FREE_FROM = 300000;
+const SHIP = 25000;
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+const som = (n) => n.toLocaleString('ru-RU').replace(/\u00a0/g, ' ') + ' soʻm';
+
+let cart = {};
+try { cart = JSON.parse(localStorage.getItem(STORE)) || {}; } catch { cart = {}; }
+const save = () => localStorage.setItem(STORE, JSON.stringify(cart));
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function renderProducts(filter = 'all') {
+  const list = products.filter((p) => filter === 'all' || p.tags.includes(filter));
+  $('#products').innerHTML = list.map((p) => `
+    <article class="product">
+      <img src="img/${p.img}" alt="${p.name} choyi" loading="lazy" width="960" height="640">
+      <div class="product-body">
+        <div class="product-top">
+          <h3>${p.name}</h3>
+          <span class="weight">${p.weight}</span>
+        </div>
+        <p class="note">${p.note}</p>
+        <div class="product-foot">
+          <strong>${som(p.price)}</strong>
+          <button class="btn btn-small" data-add="${p.id}"><i class="fa-solid fa-plus"></i> Savatga</button>
+        </div>
+        ${p.left < 10 ? `<p class="left">Bu yilgi partiyadan ${p.left} ta qoldi</p>` : ''}
+      </div>
+    </article>`).join('');
+}
+
+function renderCart() {
+  const ids = Object.keys(cart).filter((id) => products.some((p) => p.id === id));
+  const count = ids.reduce((s, id) => s + cart[id], 0);
+  const sum = ids.reduce((s, id) => s + cart[id] * products.find((p) => p.id === id).price, 0);
+  $('#cartCount').textContent = count;
+  $('#cartCount').classList.toggle('show', count > 0);
+
+  $('#cartItems').innerHTML = ids.length ? ids.map((id) => {
+    const p = products.find((x) => x.id === id);
+    return `
+      <div class="cart-item">
+        <img src="img/${p.img}" alt="" width="64" height="64">
+        <div>
+          <p class="ci-name">${p.name} <small>${p.weight}</small></p>
+          <p class="ci-price">${som(p.price * cart[id])}</p>
+        </div>
+        <div class="qty">
+          <button data-dec="${id}" aria-label="Kamaytirish"><i class="fa-solid fa-minus"></i></button>
+          <span>${cart[id]}</span>
+          <button data-inc="${id}" aria-label="Koʻpaytirish"><i class="fa-solid fa-plus"></i></button>
+        </div>
+      </div>`;
+  }).join('') : '<p class="empty">Savat boʻsh. Choylar roʻyxatidan tanlang.</p>';
+
+  const ship = sum === 0 || sum >= FREE_FROM ? 0 : SHIP;
+  $('#shipNote').textContent = sum === 0 ? '' : sum >= FREE_FROM
+    ? 'Yetkazib berish bepul.'
+    : `Yetkazib berish ${som(SHIP)}. Yana ${som(FREE_FROM - sum)} qoʻshsangiz — bepul.`;
+  $('#cartTotal').textContent = som(sum + ship);
+  $('#checkout').disabled = sum === 0;
+}
+
+function add(id) {
+  cart[id] = (cart[id] || 0) + 1;
+  save();
+  renderCart();
+  toast(`${products.find((p) => p.id === id).name} savatga qoʻshildi`);
+}
+
+function setCart(open) {
+  $('#cart').classList.toggle('open', open);
+  $('#overlay').classList.toggle('show', open);
+  $('#cart').setAttribute('aria-hidden', String(!open));
+}
+
+function pick() {
+  const when = $('input[name="when"]:checked').value;
+  const taste = $('input[name="taste"]:checked').value;
+  const p = products.find((x) => x.taste === taste && x.tags.includes(when)) || products.find((x) => x.taste === taste);
+  $('#pickResult').innerHTML = `
+    <img src="img/${p.img}" alt="" width="96" height="96">
+    <div>
+      <p class="pick-name">${p.name}</p>
+      <p class="muted small">${p.note}</p>
+      <button class="link" data-add="${p.id}">Savatga qoʻshish — ${som(p.price)}</button>
+    </div>`;
+}
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Top Announcement Bar dismiss
-  const topBar = document.getElementById('announcement-bar');
-  const closeTopBarBtn = document.getElementById('closeTopBarBtn');
-  if (closeTopBarBtn) {
-    closeTopBarBtn.addEventListener('click', () => {
-      topBar.style.display = 'none';
-    });
-  }
+  renderProducts();
+  renderCart();
+  pick();
 
-  // Cart Drawer open/close
-  const cartToggleBtn = document.getElementById('cartToggleBtn');
-  const cartDrawer = document.getElementById('cartDrawer');
-  const cartOverlay = document.getElementById('cartOverlay');
-  const closeCartBtn = document.getElementById('closeCartBtn');
-
-  function openCart() {
-    cartDrawer.classList.add('active');
-    cartOverlay.classList.add('active');
-    document.body.style.overflow = 'hidden';
-  }
-
-  function closeCart() {
-    cartDrawer.classList.remove('active');
-    cartOverlay.classList.remove('active');
-    document.body.style.overflow = '';
-  }
-
-  if (cartToggleBtn) cartToggleBtn.addEventListener('click', openCart);
-  if (closeCartBtn) closeCartBtn.addEventListener('click', closeCart);
-  if (cartOverlay) cartOverlay.addEventListener('click', closeCart);
-
-  // Toast Helper
-  const toast = document.getElementById('toastNotice');
-  function showToast(message) {
-    if (!toast) return;
-    toast.querySelector('.toast-msg').textContent = message;
-    toast.classList.add('active');
-    setTimeout(() => {
-      toast.classList.remove('active');
-    }, 3200);
-  }
-
-  // Add to cart buttons
-  const addCartButtons = document.querySelectorAll('.btn-add-cart');
-  const cartCountEl = document.getElementById('cartCount');
-  const cartDrawerCountEl = document.getElementById('cartDrawerCount');
-  const cartItemsList = document.getElementById('cartItemsList');
-  let currentCount = 2;
-
-  addCartButtons.forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      const title = btn.getAttribute('data-title');
-      const price = btn.getAttribute('data-price');
-      
-      currentCount++;
-      if (cartCountEl) cartCountEl.textContent = currentCount;
-      if (cartDrawerCountEl) cartDrawerCountEl.textContent = currentCount;
-
-      // Add item element to cart drawer
-      const newItem = document.createElement('div');
-      newItem.className = 'cart-item';
-      newItem.innerHTML = `
-        <div class="cart-item-img">🍃</div>
-        <div class="cart-item-info">
-          <h4>${title}</h4>
-          <span class="cart-item-price">$${price}.00</span>
-          <div class="qty-stepper">
-            <button class="qty-btn" onclick="updateItemQty(this, -1)">-</button>
-            <span class="qty-val">1</span>
-            <button class="qty-btn" onclick="updateItemQty(this, 1)">+</button>
-          </div>
-        </div>
-        <button class="btn-remove" onclick="removeCartItem(this)">&times;</button>
-      `;
-      cartItemsList.appendChild(newItem);
-      recalculateSubtotal();
-
-      showToast(`Added "${title}" to your ritual!`);
-      openCart();
-    });
+  $('#filters').addEventListener('click', (e) => {
+    const b = e.target.closest('.chip');
+    if (!b) return;
+    $$('.chip').forEach((c) => c.classList.toggle('active', c === b));
+    renderProducts(b.dataset.f);
   });
 
-  // Filter tabs
-  const filterTabs = document.querySelectorAll('.filter-tab');
-  const productCards = document.querySelectorAll('.product-card');
-
-  filterTabs.forEach(tab => {
-    tab.addEventListener('click', () => {
-      filterTabs.forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-
-      const filterVal = tab.getAttribute('data-filter');
-      productCards.forEach(card => {
-        const cat = card.getAttribute('data-category');
-        if (filterVal === 'all' || cat === filterVal) {
-          card.style.display = 'flex';
-        } else {
-          card.style.display = 'none';
-        }
-      });
-    });
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-add]');
+    if (a) add(a.dataset.add);
+    const inc = e.target.closest('[data-inc]');
+    if (inc) { cart[inc.dataset.inc]++; save(); renderCart(); }
+    const dec = e.target.closest('[data-dec]');
+    if (dec) {
+      const id = dec.dataset.dec;
+      cart[id]--;
+      if (cart[id] <= 0) delete cart[id];
+      save();
+      renderCart();
+    }
   });
 
-  // Interactive Quiz Logic
-  const step1 = document.getElementById('quizStep1');
-  const step2 = document.getElementById('quizStep2');
-  const step3 = document.getElementById('quizStep3');
-  const progressBar = document.getElementById('quizProgress');
-  const restartBtn = document.getElementById('restartQuizBtn');
+  $('.pick').addEventListener('change', pick);
 
-  const quizOptionBtns1 = step1.querySelectorAll('.quiz-option-btn');
-  quizOptionBtns1.forEach(btn => {
-    btn.addEventListener('click', () => {
-      step1.style.display = 'none';
-      step2.style.display = 'block';
-      progressBar.style.width = '66%';
-    });
+  $('#cartOpen').addEventListener('click', () => setCart(true));
+  $('#cartClose').addEventListener('click', () => setCart(false));
+  $('#overlay').addEventListener('click', () => setCart(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setCart(false); });
+
+  $('#checkout').addEventListener('click', () => {
+    cart = {};
+    save();
+    renderCart();
+    setCart(false);
+    toast('Buyurtma qabul qilindi. Telegram orqali manzilni soʻraymiz.');
   });
 
-  const quizOptionBtns2 = step2.querySelectorAll('.quiz-option-btn');
-  quizOptionBtns2.forEach(btn => {
-    btn.addEventListener('click', () => {
-      step2.style.display = 'none';
-      step3.style.display = 'block';
-      progressBar.style.width = '100%';
-    });
-  });
+  const menuBtn = $('#menuBtn');
+  const setMenu = (o) => {
+    $('#nav').classList.toggle('open', o);
+    menuBtn.setAttribute('aria-expanded', String(o));
+    menuBtn.innerHTML = `<i class="fa-solid fa-${o ? 'xmark' : 'bars'}"></i>`;
+  };
+  menuBtn.addEventListener('click', () => setMenu(!$('#nav').classList.contains('open')));
+  $$('#nav a').forEach((a) => a.addEventListener('click', () => setMenu(false)));
 
-  if (restartBtn) {
-    restartBtn.addEventListener('click', () => {
-      step3.style.display = 'none';
-      step1.style.display = 'block';
-      progressBar.style.width = '33%';
-    });
-  }
-
-  const addResultToCartBtn = document.getElementById('addResultToCart');
-  if (addResultToCartBtn) {
-    addResultToCartBtn.addEventListener('click', () => {
-      currentCount++;
-      if (cartCountEl) cartCountEl.textContent = currentCount;
-      if (cartDrawerCountEl) cartDrawerCountEl.textContent = currentCount;
-      showToast('Formula added to cart with 20% discount applied!');
-      openCart();
-    });
-  }
-
-  // Newsletter Form
-  const newsletterForm = document.getElementById('newsletterForm');
-  const newsletterFeedback = document.getElementById('newsletterFeedback');
-  if (newsletterForm) {
-    newsletterForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const email = document.getElementById('newsletterEmail').value;
-      newsletterFeedback.innerHTML = `🎉 Welcome to the inner circle! Your 20% voucher code <strong>TOXA20</strong> has been sent to ${email}.`;
-      newsletterForm.reset();
-    });
-  }
-
-  // Mobile menu toggle
-  const mobileMenuBtn = document.getElementById('mobileMenuBtn');
-  const navLinks = document.getElementById('nav-links');
-  if (mobileMenuBtn && navLinks) {
-    mobileMenuBtn.addEventListener('click', () => {
-      if (navLinks.style.display === 'flex') {
-        navLinks.style.display = 'none';
-      } else {
-        navLinks.style.display = 'flex';
-        navLinks.style.flexDirection = 'column';
-        navLinks.style.position = 'absolute';
-        navLinks.style.top = '100%';
-        navLinks.style.left = '0';
-        navLinks.style.right = '0';
-        navLinks.style.background = '#fbf8f3';
-        navLinks.style.padding = '24px';
-        navLinks.style.boxShadow = '0 10px 20px rgba(0,0,0,0.1)';
-      }
-    });
-  }
+  $('#creditsOpen').addEventListener('click', (e) => { e.preventDefault(); $('#credits').hidden = !$('#credits').hidden; });
 });
-
-// Global functions for cart item manipulation
-function updateItemQty(btn, delta) {
-  const stepper = btn.closest('.qty-stepper');
-  const valEl = stepper.querySelector('.qty-val');
-  let val = parseInt(valEl.textContent) + delta;
-  if (val <= 0) {
-    removeCartItem(btn);
-  } else {
-    valEl.textContent = val;
-    recalculateSubtotal();
-  }
-}
-
-function removeCartItem(btn) {
-  const item = btn.closest('.cart-item');
-  if (item) {
-    item.remove();
-    const cartCountEl = document.getElementById('cartCount');
-    const cartDrawerCountEl = document.getElementById('cartDrawerCount');
-    let count = document.querySelectorAll('.cart-item').length;
-    if (cartCountEl) cartCountEl.textContent = count;
-    if (cartDrawerCountEl) cartDrawerCountEl.textContent = count;
-    recalculateSubtotal();
-  }
-}
-
-function recalculateSubtotal() {
-  const items = document.querySelectorAll('.cart-item');
-  let sum = 0;
-  items.forEach(it => {
-    const priceText = it.querySelector('.cart-item-price')?.textContent || '$0';
-    const price = parseFloat(priceText.replace('$', '')) || 0;
-    const qty = parseInt(it.querySelector('.qty-val')?.textContent || '1') || 1;
-    sum += price * qty;
-  });
-  const subtotalEl = document.getElementById('cartSubtotalVal');
-  if (subtotalEl) {
-    subtotalEl.textContent = `$${sum.toFixed(2)}`;
-  }
-}
